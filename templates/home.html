@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+
+{% block content %}
+    <!-- Sección para usuarios no logueados (visible por defecto) -->
+    <div id="landing-section">
+        {% include 'landing.html' %}
+    </div>
+
+    <!-- Sección para usuarios logueados (oculta por defecto) -->
+    <div id="dashboard-section" style="display: none;">
+        {% include 'dashboard.html' %}
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const token = localStorage.getItem('accessToken');
+    const landingSection = document.getElementById('landing-section');
+    const dashboardSection = document.getElementById('dashboard-section');
+
+    if (token) {
+        // Si hay un token, mostramos el dashboard y ocultamos la landing
+        landingSection.style.display = 'none';
+        dashboardSection.style.display = 'block';
+        
+        // --- Toda la lógica del dashboard ahora vive aquí ---
+        
+        const reportsTableBody = document.getElementById('reports-table-body');
+        const csrfToken = dashboardSection.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        function fetchReports() {
+            axios.get('/api/reports/', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            })
+            .then(response => {
+                reportsTableBody.innerHTML = '';
+                if (response.data.length === 0) {
+                     reportsTableBody.innerHTML = '<tr><td colspan="3" class="text-center">Aún no has subido ningún reporte.</td></tr>';
+                }
+                response.data.forEach(report => {
+                    const row = `<tr>
+                        <td>${report.report_name}</td>
+                        <td>${new Date(report.uploaded_at).toLocaleString()}</td>
+                        <td><span class="badge bg-info text-dark">${report.processing_status}</span></td>
+                    </tr>`;
+                    reportsTableBody.innerHTML += row;
+                });
+            })
+            .catch(error => {
+                if (error.response && error.response.status === 401) {
+                    localStorage.removeItem('accessToken');
+                    localStorage.removeItem('refreshToken');
+                    window.location.href = '{% url "login" %}';
+                }
+            });
+        }
+
+        document.getElementById('uploadForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            axios.post('/api/reports/', formData, {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'X-CSRFToken': csrfToken
+                }
+            }).then(() => {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('uploadModal'));
+                modal.hide();
+                fetchReports();
+            });
+        });
+        
+        document.getElementById('logoutButton').addEventListener('click', function() {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/';
+        });
+
+        // Cargar los reportes al iniciar
+        fetchReports();
+
+    } else {
+        // Si no hay token, nos aseguramos de que solo se vea la landing
+        landingSection.style.display = 'block';
+        dashboardSection.style.display = 'none';
+    }
+});
+</script>
+{% endblock %}

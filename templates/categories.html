@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}Gestionar Categorías - FounderDash{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">Gestionar Mis Categorías</h2>
+
+    <div class="row">
+        <!-- Columna para la lista de categorías -->
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    Categorías Existentes
+                </div>
+                <div class="card-body">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="categoriesTableBody">
+                            <!-- Filas se insertarán aquí -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <!-- Columna para añadir una nueva categoría -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    Añadir Nueva Categoría
+                </div>
+                <div class="card-body">
+                    <form id="addCategoryForm">
+                        <div class="mb-3">
+                            <label for="categoryName" class="form-label">Nombre de la Categoría</label>
+                            <input type="text" class="form-control" id="categoryName" required>
+                        </div>
+                        <div id="form-error-message" class="alert alert-danger d-none" role="alert"></div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary">Añadir</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) { window.location.href = "{% url 'login' %}"; return; }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+    const categoriesTableBody = document.getElementById('categoriesTableBody');
+    const addCategoryForm = document.getElementById('addCategoryForm');
+    const categoryNameInput = document.getElementById('categoryName');
+    const formErrorMessage = document.getElementById('form-error-message');
+
+    // --- LÓGICA DE CARGA Y RENDERIZADO ---
+    function fetchCategories() {
+        axios.get("{% url 'category-list' %}")
+            .then(response => {
+                const categories = response.data.results !== undefined ? response.data.results : response.data;
+                categoriesTableBody.innerHTML = '';
+                categories.forEach(cat => {
+                    const row = `
+                        <tr data-id="${cat.id}">
+                            <td class="category-name-cell">${cat.name}</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-secondary edit-btn me-2">Editar</button>
+                                <button class="btn btn-sm btn-outline-danger delete-btn">Eliminar</button>
+                            </td>
+                        </tr>
+                    `;
+                    categoriesTableBody.innerHTML += row;
+                });
+            })
+            .catch(error => console.error('Error al cargar categorías:', error));
+    }
+
+    // --- LÓGICA DE EVENTOS (AÑADIR, EDITAR, ELIMINAR) ---
+
+    // Añadir nueva categoría
+    addCategoryForm.addEventListener('submit', function(event) {
+        event.preventDefault();
+        const newName = categoryNameInput.value.trim();
+        if (!newName) return;
+
+        axios.post("{% url 'category-list' %}", { name: newName })
+            .then(() => {
+                categoryNameInput.value = ''; // Limpiar input
+                formErrorMessage.classList.add('d-none');
+                fetchCategories(); // Recargar lista
+            })
+            .catch(error => {
+                formErrorMessage.textContent = 'Error al añadir la categoría. ¿Quizás ya existe?';
+                formErrorMessage.classList.remove('d-none');
+            });
+    });
+
+    // Delegación de eventos para Editar y Eliminar
+    categoriesTableBody.addEventListener('click', function(event) {
+        const row = event.target.closest('tr');
+        if (!row) return;
+
+        const catId = row.dataset.id;
+        const apiUrl = `/api/categories/${catId}/`;
+
+        // Lógica de eliminar
+        if (event.target.classList.contains('delete-btn')) {
+            const catName = row.querySelector('.category-name-cell').textContent;
+            if (confirm(`¿Estás seguro de que quieres eliminar la categoría "${catName}"?`)) {
+                axios.delete(apiUrl)
+                    .then(() => fetchCategories())
+                    .catch(error => {
+                        // El error 400 que definimos en el backend
+                        if (error.response && error.response.data && error.response.data.error) {
+                            alert(error.response.data.error);
+                        } else {
+                            alert('No se pudo eliminar la categoría.');
+                        }
+                    });
+            }
+        }
+
+        // Lógica de editar
+        if (event.target.classList.contains('edit-btn')) {
+            const cell = row.querySelector('.category-name-cell');
+            makeCategoryEditable(cell, apiUrl);
+        }
+    });
+
+    function makeCategoryEditable(cell, apiUrl) {
+        // ... (Lógica similar a la edición de reportes, adaptada para categorías)
+        const originalName = cell.textContent;
+        cell.innerHTML = `<input type="text" class="form-control form-control-sm" value="${originalName}">`;
+        const input = cell.querySelector('input');
+        input.focus();
+
+        const save = () => {
+            const newName = input.value.trim();
+            if (newName && newName !== originalName) {
+                axios.patch(apiUrl, { name: newName })
+                    .then(() => cell.textContent = newName)
+                    .catch(() => {
+                        alert('Error al actualizar.');
+                        cell.textContent = originalName;
+                    });
+            } else {
+                cell.textContent = originalName;
+            }
+        };
+
+        input.addEventListener('blur', save);
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                input.removeEventListener('blur', save);
+                save();
+            } else if (e.key === 'Escape') {
+                cell.textContent = originalName;
+            }
+        });
+    }
+
+    // Carga inicial
+    fetchCategories();
+});
+</script>
+{% endblock %}

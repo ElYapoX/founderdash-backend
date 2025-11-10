@@ -1,0 +1,646 @@
+{% extends "base.html" %}
+
+{% load static %}
+
+{% block title %}Dashboard - FounderDash{% endblock %}
+
+{% block head_extra %}
+<!-- Cargar la librería para exportar a PDF en el head para asegurar disponibilidad -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Mi Dashboard</h2>
+        <div>
+            <button id="exportPdfButton" class="btn btn-secondary me-2">Exportar a PDF</button>
+            <button id="logoutButton" class="btn btn-outline-danger">Cerrar Sesión</button>
+        </div>
+    </div>
+
+    <div id="dashboard-content">
+        <!-- Sección de Tarjetas de KPI -->
+        <div class="row mb-4">
+            <div class="col-md-2">
+                <div class="card text-center">
+                    <div class="card-header">Ingreso Total</div>
+                    <div class="card-body">
+                        <h4 class="card-title text-success" id="kpi-income">Cargando...</h4>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="card text-center">
+                    <div class="card-header">Gasto Total</div>
+                    <div class="card-body">
+                        <h4 class="card-title text-danger" id="kpi-expense">Cargando...</h4>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="card text-center">
+                    <div class="card-header">Beneficio / Pérdida Neta</div>
+                    <div class="card-body">
+                        <h4 class="card-title" id="kpi-net">Cargando...</h4>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mt-3 mt-md-0">
+                <div class="card text-center">
+                    <div class="card-header">MRR Actual</div>
+                    <div class="card-body">
+                        <h4 class="card-title text-primary" id="kpi-mrr">Cargando...</h4>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mt-3 mt-md-0">
+                <div class="card text-center">
+                    <div class="card-header">Tasa de Abandono (Churn)</div>
+                    <div class="card-body">
+                        <h4 class="card-title text-warning" id="kpi-churn">Cargando...</h4>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mt-3 mt-md-0">
+                <div class="card text-center">
+                    <div class="card-header">Valor de Vida del Cliente (LTV)</div>
+                    <div class="card-body">
+                        <h4 class="card-title text-info" id="kpi-ltv">Cargando...</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección para gráfico de MRR -->
+        <div class="card mb-4">
+            <div class="card-header">Crecimiento del Ingreso Mensual Recurrente (MRR)</div>
+            <div class="card-body">
+                <!-- Damos una altura fija al contenedor del canvas para que se vea bien -->
+                <div style="height: 300px;">
+                    <canvas id="mrrChart"></canvas>
+                </div>
+                <div id="mrr-chart-error-message" class="alert alert-info d-none mt-3" role="alert"></div>
+            </div>
+        </div>
+
+        <!-- Card para el Filtro de Fechas Global -->
+        <div class="card mb-4">
+            <!-- CAMBIO SPRINT 4: Título del card actualizado -->
+            <div class="card-header">Filtros Globales</div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <!-- CAMBIO SPRINT 4: Añadido el selector de Reporte -->
+                    <div class="col-md-4">
+                        <label for="reportSelector" class="form-label">Filtrar por Reporte</label>
+                        <select id="reportSelector" class="form-select">
+                            <option value="all" selected>Todos los Reportes</option>
+                            <!-- Opciones se cargarán dinámicamente -->
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="startDate" class="form-label">Fecha de Inicio</label>
+                        <input type="date" class="form-control" id="startDate">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="endDate" class="form-label">Fecha de Fin</label>
+                        <input type="date" class="form-control" id="endDate">
+                    </div>
+                    <div class="col-md-2 d-grid">
+                        <!-- CAMBIO SPRINT 4: ID y texto del botón actualizados -->
+                        <button id="applyGlobalFilter" class="btn btn-primary">Aplicar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección para subir un nuevo reporte -->
+        <div class="card mb-4">
+            <div class="card-header">
+                Subir Nuevo Reporte Financiero
+            </div>
+            <div class="card-body">
+                <form id="uploadForm">
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="reportName" class="form-label">Nombre del Reporte</label>
+                            <input type="text" class="form-control" id="reportName" placeholder="Ej: Reporte Q3 2025" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="sourceFile" class="form-label">Archivo CSV</label>
+                            <input type="file" class="form-control" id="sourceFile" accept=".csv" required>
+                        </div>
+                    </div>
+                    <div id="upload-error-message" class="alert alert-danger d-none mt-3" role="alert"></div>
+                    <button type="submit" id="submitButton" class="btn btn-primary mt-3">Subir y Procesar</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Sección para listar reportes existentes -->
+        <div class="card">
+            <div class="card-header">
+                Mis Reportes
+            </div>
+            <div class="card-body">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nombre del Reporte</th>
+                            <th scope="col">Fecha de Subida</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col" class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reportsTableBody">
+                        <!-- Las filas se insertarán aquí dinámicamente -->
+                    </tbody>
+                </table>
+                <div id="no-reports-message" class="text-center d-none">
+                    <p>Aún no has subido ningún reporte.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) { window.location.href = "{% url 'login' %}"; return; }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+    axios.interceptors.response.use(
+        response => response,
+        async (error) => {
+            const originalRequest = error.config;
+            if (error.response.status === 401 && !originalRequest._retry) {
+                originalRequest._retry = true;
+                try {
+                    const refreshToken = localStorage.getItem('refreshToken');
+                    const response = await axios.post("{% url 'token_refresh' %}", { refresh: refreshToken });
+                    const newAccessToken = response.data.access;
+
+                    localStorage.setItem('accessToken', newAccessToken);
+                    axios.defaults.headers.common['Authorization'] = `Bearer ${newAccessToken}`;
+                    originalRequest.headers['Authorization'] = `Bearer ${newAccessToken}`;
+
+                    return axios(originalRequest);
+                } catch (refreshError) {
+                    localStorage.removeItem('accessToken');
+                    localStorage.removeItem('refreshToken');
+                    window.location.href = "{% url 'login' %}";
+                    return Promise.reject(refreshError);
+                }
+            }
+            return Promise.reject(error);
+        }
+    );
+
+    let pollingInterval = null;
+    let mrrChartInstance = null;
+
+    const logoutButton = document.getElementById('logoutButton');
+    const uploadForm = document.getElementById('uploadForm');
+    const submitButton = document.getElementById('submitButton');
+    const reportsTableBody = document.getElementById('reportsTableBody');
+    const noReportsMessage = document.getElementById('no-reports-message');
+    const uploadErrorMessage = document.getElementById('upload-error-message');
+
+    // Constantes para las tarjetas de KPI
+    const kpiIncome = document.getElementById('kpi-income');
+    const kpiExpense = document.getElementById('kpi-expense');
+    const kpiNet = document.getElementById('kpi-net');
+    const kpiMrr = document.getElementById('kpi-mrr');
+    const kpiChurn = document.getElementById('kpi-churn');
+    const kpiLtv = document.getElementById('kpi-ltv');
+
+    // --- CAMBIO SPRINT 4: Centralización del estado de los filtros globales ---
+    const reportSelector = document.getElementById('reportSelector');
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+    const applyGlobalFilterButton = document.getElementById('applyGlobalFilter');
+
+    const exportPdfButton = document.getElementById('exportPdfButton');
+    const dashboardContent = document.getElementById('dashboard-content');
+
+    let globalFilters = {
+        reportId: 'all',
+        start: '',
+        end: ''
+    };
+
+    function buildUrlWithFilters(baseUrl, useGlobalFilters = true) {
+        const params = new URLSearchParams();
+        if (useGlobalFilters) {
+            if (globalFilters.start) params.append('start_date', globalFilters.start);
+            if (globalFilters.end) params.append('end_date', globalFilters.end);
+        }
+        const queryString = params.toString();
+        return queryString ? `${baseUrl}?${queryString}` : baseUrl;
+    }
+
+    logoutButton.addEventListener('click', function() {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        axios.defaults.headers.common['Authorization'] = null;
+        window.location.href = "{% url 'login' %}";
+    });
+
+    // --- CAMBIO SPRINT 4: fetchSummaryData ahora es inteligente ---
+    function fetchSummaryData() {
+        [kpiIncome, kpiExpense, kpiNet].forEach(el => el.textContent = 'Cargando...');
+
+        let apiUrl;
+        // Si el usuario quiere el resumen de TODOS los reportes
+        if (globalFilters.reportId === 'all') {
+            apiUrl = buildUrlWithFilters("{% url 'dashboard-summary' %}");
+            axios.get(apiUrl)
+                .then(response => {
+                    updateKpiCards(response.data.total_income, response.data.total_expense);
+                })
+                .catch(error => {
+                    console.error('Error al obtener los datos de resumen global:', error);
+                    [kpiIncome, kpiExpense, kpiNet].forEach(el => el.textContent = 'Error');
+                });
+        }
+        // Si el usuario quiere el resumen de UN REPORTE ESPECÍFICO
+        else {
+            apiUrl = buildUrlWithFilters(`/api/reports/${globalFilters.reportId}/cash-flow/`);
+            axios.get(apiUrl)
+                .then(response => {
+                    // Calculamos los totales a partir de la respuesta del endpoint de cash-flow
+                    const totalIncome = response.data.incomes.reduce((sum, current) => sum + current, 0);
+                    const totalExpense = response.data.expenses.reduce((sum, current) => sum + current, 0);
+                    updateKpiCards(totalIncome, totalExpense);
+                })
+                .catch(error => {
+                    console.error(`Error al obtener los datos de cash-flow para el reporte ${globalFilters.reportId}:`, error);
+                    [kpiIncome, kpiExpense, kpiNet].forEach(el => el.textContent = 'Error');
+                });
+        }
+    }
+
+    function updateKpiCards(income, expense) {
+        const formatter = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD' });
+        const netProfit = (income || 0) - (expense || 0);
+
+        kpiIncome.textContent = formatter.format(income || 0);
+        kpiExpense.textContent = formatter.format(expense || 0);
+        kpiNet.textContent = formatter.format(netProfit);
+
+        if (netProfit >= 0) {
+            kpiNet.classList.add('text-success');
+            kpiNet.classList.remove('text-danger');
+        } else {
+            kpiNet.classList.add('text-danger');
+            kpiNet.classList.remove('text-success');
+        }
+    }
+
+    exportPdfButton.addEventListener('click', function() {
+        exportPdfButton.disabled = true;
+        exportPdfButton.textContent = 'Generando PDF...';
+
+        const printStyles = document.createElement('link');
+        printStyles.rel = 'stylesheet';
+        printStyles.href = "{% static 'css/print.css' %}";
+        printStyles.id = 'print-styles';
+        document.head.appendChild(printStyles);
+
+        if (mrrChartInstance) mrrChartInstance.options.animation = false;
+
+        if (mrrChartInstance) mrrChartInstance.update();
+        const chartsToConvert = [{ instance: mrrChartInstance, canvas: mrrChartCanvas }];
+        chartsToConvert.forEach(chartInfo => {
+            if (chartInfo.instance) {
+                const image = new Image();
+                image.src = chartInfo.instance.toBase64Image();
+                image.style.width = '100%';
+                image.classList.add('temp-chart-image');
+                chartInfo.canvas.style.display = 'none';
+                chartInfo.canvas.parentNode.appendChild(image);
+            }
+        });
+
+        const element = document.getElementById('dashboard-content');
+        const opt = {
+          margin: 0.5,
+          filename: `founderdash_reporte_${new Date().toISOString().slice(0,10)}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+        };
+
+
+        // Llamar a la librería
+        setTimeout(() => {
+            html2pdf().from(element).set(opt).save().finally(() => {
+                exportPdfButton.disabled = false;
+                exportPdfButton.textContent = 'Exportar a PDF';
+                if (mrrChartInstance) mrrChartInstance.options.animation = true;
+                document.querySelectorAll('.temp-chart-image').forEach(img => img.remove());
+                chartsToConvert.forEach(chartInfo => {
+                    if (chartInfo.instance) chartInfo.canvas.style.display = 'block';
+                });
+                const styles = document.getElementById('print-styles');
+                if (styles) styles.remove();
+            });
+        }, 500);
+    });
+
+
+    function fetchReports() {
+        axios.get("{% url 'report-list' %}")
+            .then(response => {
+                const reports = response.data.results !== undefined ? response.data.results : response.data;
+                reportsTableBody.innerHTML = '';
+
+                // --- CAMBIO SPRINT 4: Poblar el selector de reportes ---
+                reportSelector.innerHTML = '<option value="all" selected>Todos los Reportes</option>'; // Limpiar y añadir la opción global
+                reports.forEach(report => {
+                    const option = document.createElement('option');
+                    option.value = report.id;
+                    option.textContent = report.report_name;
+                    reportSelector.appendChild(option);
+                });
+
+                let needsPolling = false;
+
+                if (reports.length === 0) {
+                    noReportsMessage.classList.remove('d-none');
+                } else {
+                    noReportsMessage.classList.add('d-none');
+                    reports.forEach(report => {
+                        if (report.status === 'PENDING' || report.status === 'PROCESSING') needsPolling = true;
+
+                        let badgeColor = 'bg-secondary';
+                        if (report.status === 'COMPLETED') badgeColor = 'bg-success';
+                        else if (report.status === 'PROCESSING') badgeColor = 'bg-info text-dark';
+                        else if (report.status === 'FAILED') badgeColor = 'bg-danger';
+
+                        const detailUrl = `{% url 'report-detail-page' 0 %}`.replace('0', report.id);
+
+                        const row = `
+                            <tr data-report-id="${report.id}">
+                                <td class="report-name-cell"><a href="${detailUrl}">${report.report_name}</a></td>
+                                <td>${new Date(report.uploaded_at).toLocaleDateString()}</td>
+                                <td><span class="badge ${badgeColor}">${report.status}</span></td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-secondary edit-btn me-2">Editar</button>
+                                    <button class="btn btn-sm btn-outline-danger delete-btn"
+                                            data-id="${report.id}"
+                                            data-name="${report.report_name}">
+                                        Eliminar
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                        reportsTableBody.innerHTML += row;
+                    });
+                }
+
+                if (needsPolling && !pollingInterval) {
+                    pollingInterval = setInterval(fetchReports, 5000);
+                } else if (!needsPolling && pollingInterval) {
+                    clearInterval(pollingInterval);
+                    pollingInterval = null;
+                    fetchSummaryData(); // Recargar KPIs cuando todos los reportes terminan de procesar
+                }
+            })
+            .catch(error => {
+                console.error('Error al obtener los reportes:', error);
+                if (error.response && error.response.status === 401) {
+                    logoutButton.click();
+                }
+            });
+    }
+
+    uploadForm.addEventListener('submit', function(event) {
+        event.preventDefault();
+        uploadErrorMessage.classList.add('d-none');
+        const reportName = document.getElementById('reportName').value;
+        const sourceFile = document.getElementById('sourceFile').files[0];
+
+        if (!reportName || !sourceFile) {
+            uploadErrorMessage.textContent = 'Ambos campos son obligatorios.';
+            uploadErrorMessage.classList.remove('d-none');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('report_name', reportName);
+        formData.append('source_file', sourceFile);
+
+        submitButton.disabled = true;
+        submitButton.textContent = 'Subiendo...';
+
+        axios.post("{% url 'report-list' %}", formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        })
+        .then(response => {
+            const reportId = response.data.id;
+            window.location.href = `/reports/${reportId}/mapping/`;
+        })
+        .catch(error => {
+            console.error('Error al subir el archivo:', error);
+            uploadErrorMessage.textContent = 'Error al subir el archivo. Asegúrate de que es un CSV válido.';
+            uploadErrorMessage.classList.remove('d-none');
+        })
+        .finally(() => {
+            submitButton.disabled = false;
+            submitButton.textContent = 'Subir y Procesar';
+        });
+    });
+
+    reportsTableBody.addEventListener('click', function(event) {
+        const deleteButton = event.target.closest('.delete-btn');
+        if (deleteButton) {
+            const reportId = deleteButton.dataset.id;
+            const reportName = deleteButton.dataset.name;
+
+            if (confirm(`¿Estás seguro de que quieres eliminar el reporte "${reportName}"? Esta acción no se puede deshacer.`)) {
+                axios.delete(`/api/reports/${reportId}/`)
+                    .then(response => {
+                        fetchReports(); // Recargar la tabla y el selector
+                        fetchSummaryData(); // Recalcular los KPIs
+                    })
+                    .catch(error => {
+                        console.error('Error al eliminar el reporte:', error);
+                        alert('No se pudo eliminar el reporte.');
+                    });
+            }
+            return;
+        }
+
+        const editButton = event.target.closest('.edit-btn');
+        if (editButton) {
+            const row = editButton.closest('tr');
+            const cell = row.querySelector('.report-name-cell');
+            makeReportNameEditable(cell);
+        }
+    });
+
+    function makeReportNameEditable(cell) {
+        const link = cell.querySelector('a');
+        if (!link) return;
+
+        const originalName = link.textContent;
+        const detailUrl = link.href;
+
+        cell.innerHTML = `<input type="text" class="form-control form-control-sm" value="${originalName}">`;
+        const input = cell.querySelector('input');
+        input.focus();
+
+        const save = () => saveReportName(cell, input.value, originalName, detailUrl);
+
+        input.addEventListener('blur', save);
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                input.removeEventListener('blur', save);
+                save();
+            } else if (e.key === 'Escape') {
+                cell.innerHTML = `<a href="${detailUrl}">${originalName}</a>`;
+            }
+        });
+    }
+
+    function saveReportName(cell, newName, originalName, detailUrl) {
+        if (newName.trim() === originalName || newName.trim() === '') {
+            cell.innerHTML = `<a href="${detailUrl}">${originalName}</a>`;
+            return;
+        }
+
+        const reportId = cell.closest('tr').dataset.reportId;
+
+        axios.patch(`/api/reports/${reportId}/`, { report_name: newName.trim() })
+            .then(response => {
+                cell.innerHTML = `<a href="${detailUrl}">${response.data.report_name}</a>`;
+                // Actualizar el nombre en el selector también
+                const optionInSelector = reportSelector.querySelector(`option[value="${reportId}"]`);
+                if(optionInSelector) {
+                    optionInSelector.textContent = response.data.report_name;
+                }
+            })
+            .catch(error => {
+                console.error('Error al actualizar el nombre del reporte:', error);
+                cell.innerHTML = `<a href="${detailUrl}">${originalName}</a>`;
+                alert('No se pudo actualizar el nombre del reporte.');
+            });
+    }
+
+    // --- CAMBIO SPRINT 4: Listener para el botón de aplicar filtros ---
+    applyGlobalFilterButton.addEventListener('click', function() {
+        // Actualizar el estado global con los valores de la UI
+        globalFilters.reportId = reportSelector.value;
+        globalFilters.start = startDateInput.value;
+        globalFilters.end = endDateInput.value;
+
+        // Volver a cargar solo las tarjetas de KPI con los nuevos filtros
+        fetchSummaryData();
+    });
+
+    // --- CONSTANTES PARA EL GRÁFICO DE MRR ---
+    const mrrChartCanvas = document.getElementById('mrrChart');
+    const mrrChartErrorMessage = document.getElementById('mrr-chart-error-message');
+
+    // --- FUNCIÓN PARA RENDERIZAR EL GRÁFICO DE MRR ---
+    function renderMRRChart() {
+        axios.get("{% url 'mrr-growth' %}")
+            .then(response => {
+                const { labels, data } = response.data;
+
+                if (labels.length === 0) {
+                    mrrChartErrorMessage.textContent = 'Aún no hay datos de MRR para mostrar. Procesa un reporte para empezar.';
+                    mrrChartErrorMessage.classList.remove('d-none');
+                    return;
+                }
+
+                if (mrrChartInstance) {
+                    mrrChartInstance.destroy();
+                }
+
+
+                mrrChartInstance = new Chart(mrrChartCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: labels, // Eje X: Meses
+                        datasets: [{
+                            label: 'MRR Total',
+                            data: data, // Eje Y: Monto de MRR
+                            fill: false,
+                            borderColor: 'rgb(75, 192, 192)',
+                            tension: 0.1,
+                            pointBackgroundColor: 'rgb(75, 192, 192)',
+                            pointRadius: 4,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false, // Importante para que el estilo de altura funcione
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    // Formatear el eje Y como moneda
+                                    callback: function(value, index, values) {
+                                        return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD', minimumFractionDigits: 0 }).format(value);
+                                    }
+                                }
+                            }
+                        },
+                        plugins: {
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.dataset.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.parsed.y !== null) {
+                                            label += new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            })
+            .catch(error => {
+                console.error('Error al cargar datos de MRR:', error);
+                mrrChartErrorMessage.textContent = 'Ocurrió un error al cargar el gráfico de MRR.';
+                mrrChartErrorMessage.classList.remove('d-none');
+            });
+    }
+    function fetchSaasKpis() {
+        axios.get("{% url 'latest-metrics' %}")
+            .then(response => {
+                const data = response.data;
+                const formatter = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD' });
+
+                kpiMrr.textContent = formatter.format(data.mrr);
+                // Formatear el churn como un porcentaje
+                kpiChurn.textContent = `${data.churn_rate.toFixed(2)}%`;
+                kpiLtv.textContent = formatter.format(data.customer_ltv);
+            })
+            .catch(error => {
+                console.error('Error al obtener los KPIs de SaaS:', error);
+                kpiMrr.textContent = 'Error';
+                kpiChurn.textContent = 'Error';
+                kpiLtv.textContent = 'Error';
+            });
+    }
+
+    // --- Carga Inicial de Datos ---
+    fetchSummaryData();
+    fetchReports();
+    renderMRRChart();
+    fetchSaasKpis();
+});
+</script>
+{% endblock %}

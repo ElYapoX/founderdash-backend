@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Detalle de Cliente - FounderDash{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 id="customerTitle">Cargando...</h2>
+        <a href="{% url 'customer-list-page' %}" class="btn btn-outline-secondary">Volver a la Lista</a>
+    </div>
+
+    <!-- KPIs del Cliente -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card text-center">
+                <div class="card-header">MRR Actual</div>
+                <div class="card-body">
+                    <h4 class="card-title text-success" id="kpi-mrr">Cargando...</h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-center">
+                <div class="card-header">LTV (Valor Total Pagado)</div>
+                <div class="card-body">
+                    <h4 class="card-title text-primary" id="kpi-ltv">Cargando...</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Transacciones -->
+    <div class="card">
+        <div class="card-header">Historial de Transacciones</div>
+        <div class="card-body">
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Descripción</th>
+                        <th>Categoría</th>
+                        <th class="text-end">Monto</th>
+                    </tr>
+                </thead>
+                <tbody id="transactionsTableBody"></tbody>
+            </table>
+            <div id="loading-message" class="text-center">
+                <p>Cargando transacciones...</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) { window.location.href = "{% url 'login' %}"; return; }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+    const customerId = '{{ customer_id }}';
+    const apiUrl = `/api/customers/${customerId}/`;
+
+    const customerTitle = document.getElementById('customerTitle');
+    const kpiMrr = document.getElementById('kpi-mrr');
+    const kpiLtv = document.getElementById('kpi-ltv');
+    const transactionsTableBody = document.getElementById('transactionsTableBody');
+    const loadingMessage = document.getElementById('loading-message');
+
+    function loadCustomerData() {
+        axios.get(apiUrl)
+            .then(response => {
+                const customer = response.data;
+                const formatter = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD' });
+
+                // Poblar título y KPIs
+                customerTitle.textContent = `Detalle de Cliente: ${customer.external_id}`;
+                kpiMrr.textContent = formatter.format(customer.current_mrr);
+                kpiLtv.textContent = formatter.format(customer.ltv);
+
+                // Poblar tabla de transacciones
+                const transactions = customer.transactions;
+                transactionsTableBody.innerHTML = '';
+
+                if (transactions.length === 0) {
+                    loadingMessage.textContent = 'Este cliente no tiene transacciones.';
+                } else {
+                    loadingMessage.classList.add('d-none');
+                    transactions.forEach(tx => {
+                        const amount = parseFloat(tx.amount);
+                        const amountClass = amount >= 0 ? 'text-success' : 'text-danger';
+                        const row = `
+                            <tr>
+                                <td>${new Date(tx.transaction_date).toLocaleDateString()}</td>
+                                <td>${tx.description}</td>
+                                <td>${tx.category || '<em>Sin categoría</em>'}</td>
+                                <td class="text-end ${amountClass}">${formatter.format(amount)}</td>
+                            </tr>
+                        `;
+                        transactionsTableBody.innerHTML += row;
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('Error al cargar los datos del cliente:', error);
+                document.querySelector('.container').innerHTML = '<div class="alert alert-danger">No se pudieron cargar los datos del cliente.</div>';
+            });
+    }
+
+    loadCustomerData();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block title %}Mapeo de Columnas - FounderDash{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">Paso 2: Mapea las Columnas de tu Archivo</h2>
+    <p>Por favor, indica qué columnas de tu archivo CSV corresponden a nuestros campos requeridos.</p>
+
+    <!-- Card para el Mapeo -->
+    <div class="card mb-4">
+        <div class="card-header">Campos Requeridos</div>
+        <div class="card-body">
+            <form id="mappingForm">
+                <div class="row mb-3 align-items-center">
+                    <div class="col-md-4"><label for="customer_id_select" class="form-label fw-bold">ID de Cliente</label></div>
+                    <div class="col-md-8">
+                        <select id="customer_id_select" class="form-select" data-field="customer_id" required></select>
+                    </div>
+                </div>
+                <div class="row mb-3 align-items-center">
+                    <div class="col-md-4"><label for="date_select" class="form-label fw-bold">Fecha de Transacción</label></div>
+                    <div class="col-md-8">
+                        <select id="date_select" class="form-select" data-field="date" required></select>
+                    </div>
+                </div>
+                <div class="row mb-3 align-items-center">
+                    <div class="col-md-4"><label for="amount_select" class="form-label fw-bold">Monto</label></div>
+                    <div class="col-md-8">
+                        <select id="amount_select" class="form-select" data-field="amount" required></select>
+                    </div>
+                </div>
+                <div class="row mb-3 align-items-center">
+                    <div class="col-md-4"><label for="description_select" class="form-label fw-bold">Descripción (Opcional)</label></div>
+                    <div class="col-md-8">
+                        <select id="description_select" class="form-select" data-field="description"></select>
+                    </div>
+                </div>
+                <div id="form-error-message" class="alert alert-danger d-none mt-3" role="alert"></div>
+                <button type="submit" id="processButton" class="btn btn-primary mt-3">Procesar Reporte</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Card para la Vista Previa -->
+    <div class="card">
+        <div class="card-header">Vista Previa de Datos (primeras 5 filas)</div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-striped table-sm">
+                    <thead id="previewThead"></thead>
+                    <tbody id="previewTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) { window.location.href = "{% url 'login' %}"; return; }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+    const reportId = '{{ report_id }}';
+    const mappingForm = document.getElementById('mappingForm');
+    const processButton = document.getElementById('processButton');
+    const errorMessage = document.getElementById('form-error-message');
+    const selects = document.querySelectorAll('#mappingForm select');
+
+    // --- LÓGICA DE CARGA INICIAL ---
+    function loadPreviewData() {
+        axios.get(`/api/reports/${reportId}/preview/`)
+            .then(response => {
+                const { columns, preview_data } = response.data;
+
+                // Poblar los menús desplegables
+                const optionsHtmlRequired = columns.map(col => `<option value="${col}">${col}</option>`).join('');
+                const optionsHtmlOptional = `<option value="">-- No mapear --</option>${optionsHtmlRequired}`;
+                selects.forEach(select => {
+                    if (select.required) {
+                        select.innerHTML = `<option value="" selected disabled>Selecciona una columna...</option>${optionsHtmlRequired}`;
+                    } else {
+                        select.innerHTML = optionsHtmlOptional;
+                    }
+                });
+
+                // Poblar la tabla de vista previa
+                const previewThead = document.getElementById('previewThead');
+                const previewTbody = document.getElementById('previewTbody');
+                previewThead.innerHTML = `<tr>${columns.map(col => `<th>${col}</th>`).join('')}</tr>`;
+                previewTbody.innerHTML = preview_data.map(row =>
+                    `<tr>${columns.map(col => `<td>${row[col]}</td>`).join('')}</tr>`
+                ).join('');
+            })
+            .catch(error => {
+                errorMessage.textContent = 'Error al cargar la vista previa del archivo.';
+                errorMessage.classList.remove('d-none');
+            });
+    }
+
+    // --- LÓGICA DE ENVÍO ---
+    mappingForm.addEventListener('submit', function(event) {
+        event.preventDefault();
+
+        const columnMapping = {};
+        let isValid = true;
+        selects.forEach(select => {
+            if (select.value) {
+                columnMapping[select.dataset.field] = select.value;
+            }
+            else if (select.required){
+                isValid = false;
+            }
+        });
+
+        if (!isValid) {
+            errorMessage.textContent = 'Por favor, mapea todos los campos requeridos.';
+            errorMessage.classList.remove('d-none');
+            return;
+        }
+
+        processButton.disabled = true;
+        processButton.textContent = 'Procesando...';
+
+        axios.post(`/api/reports/${reportId}/process/`, { column_mapping: columnMapping })
+            .then(() => {
+                window.location.href = "{% url 'dashboard' %}";
+            })
+            .catch(error => {
+                errorMessage.textContent = 'Error al iniciar el procesamiento.';
+                errorMessage.classList.remove('d-none');
+                processButton.disabled = false;
+                processButton.textContent = 'Procesar Reporte';
+            });
+    });
+
+    // Carga inicial
+    loadPreviewData();
+});
+</script>
+{% endblock %}

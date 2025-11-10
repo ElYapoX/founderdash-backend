@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Gestionar Reglas - FounderDash{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">Gestionar Reglas de Auto-Categorización</h2>
+
+    <div class="row">
+        <!-- Columna para la lista de reglas -->
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">Reglas Existentes</div>
+                <div class="card-body">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>Palabra Clave (Keyword)</th>
+                                <th>Categoría Asignada</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rulesTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <!-- Columna para añadir una nueva regla -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">Añadir Nueva Regla</div>
+                <div class="card-body">
+                    <form id="addRuleForm">
+                        <div class="mb-3">
+                            <label for="ruleKeyword" class="form-label">Si la descripción contiene...</label>
+                            <input type="text" class="form-control" id="ruleKeyword" placeholder="Ej: AWS" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="ruleCategory" class="form-label">...asignar la categoría:</label>
+                            <select class="form-select" id="ruleCategory" required>
+                                <option value="" selected disabled>Cargando categorías...</option>
+                            </select>
+                        </div>
+                        <div id="form-error-message" class="alert alert-danger d-none" role="alert"></div>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary">Crear Regla</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) { window.location.href = "{% url 'login' %}"; return; }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+    const rulesTableBody = document.getElementById('rulesTableBody');
+    const addRuleForm = document.getElementById('addRuleForm');
+    const ruleKeywordInput = document.getElementById('ruleKeyword');
+    const ruleCategorySelect = document.getElementById('ruleCategory');
+    const formErrorMessage = document.getElementById('form-error-message');
+
+    // --- LÓGICA DE CARGA ---
+    function fetchRules() {
+        axios.get("{% url 'rule-list' %}")
+            .then(response => {
+                const rules = response.data.results || response.data;
+                rulesTableBody.innerHTML = '';
+                rules.forEach(rule => {
+                    const row = `
+                        <tr data-id="${rule.id}">
+                            <td>${rule.keyword}</td>
+                            <td>${rule.category.name}</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-danger delete-btn">Eliminar</button>
+                            </td>
+                        </tr>
+                    `;
+                    rulesTableBody.innerHTML += row;
+                });
+            })
+            .catch(error => console.error('Error al cargar reglas:', error));
+    }
+
+    function loadCategoryOptions() {
+        axios.get("{% url 'category-list' %}")
+            .then(response => {
+                const categories = response.data.results || response.data;
+                ruleCategorySelect.innerHTML = '<option value="" selected disabled>Selecciona una categoría</option>';
+                categories.forEach(cat => {
+                    const option = `<option value="${cat.id}">${cat.name}</option>`;
+                    ruleCategorySelect.innerHTML += option;
+                });
+            })
+            .catch(error => console.error('Error al cargar opciones de categoría:', error));
+    }
+
+    // --- LÓGICA DE EVENTOS ---
+    addRuleForm.addEventListener('submit', function(event) {
+        event.preventDefault();
+        const keyword = ruleKeywordInput.value.trim();
+        const categoryId = ruleCategorySelect.value;
+        if (!keyword || !categoryId) {
+            formErrorMessage.textContent = 'Ambos campos son obligatorios.';
+            formErrorMessage.classList.remove('d-none');
+            return;
+        }
+
+        axios.post("{% url 'rule-list' %}", { keyword: keyword, category_id: categoryId })
+            .then(() => {
+                addRuleForm.reset();
+                formErrorMessage.classList.add('d-none');
+                fetchRules();
+            })
+            .catch(error => {
+                formErrorMessage.textContent = 'Error al crear la regla. ¿Quizás esa palabra clave ya existe?';
+                formErrorMessage.classList.remove('d-none');
+            });
+    });
+
+    rulesTableBody.addEventListener('click', function(event) {
+        const row = event.target.closest('tr');
+        if (!row) return;
+
+        if (event.target.classList.contains('delete-btn')) {
+            const ruleId = row.dataset.id;
+            const keyword = row.cells[0].textContent;
+            if (confirm(`¿Estás seguro de que quieres eliminar la regla para la palabra clave "${keyword}"?`)) {
+                axios.delete(`/api/rules/${ruleId}/`)
+                    .then(() => fetchRules())
+                    .catch(() => alert('No se pudo eliminar la regla.'));
+            }
+        }
+    });
+
+    // Carga inicial
+    fetchRules();
+    loadCategoryOptions();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block title %}Registro - FounderDash{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="card-title text-center mb-4">Crear Cuenta</h3>
+                <form id="registerForm" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Nombre de Usuario</label>
+                        <input type="text" class="form-control" id="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Contraseña</label>
+                        <input type="password" class="form-control" id="password" required>
+                    </div>
+                    <div id="error-message" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">Registrarse</button>
+                    </div>
+                </form>
+                 <div class="text-center mt-3">
+                    <a href="{% url 'login' %}">¿Ya tienes cuenta? Inicia Sesión</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.getElementById('registerForm').addEventListener('submit', function(event) {
+        event.preventDefault();
+        const errorMessage = document.getElementById('error-message');
+        errorMessage.classList.add('d-none'); // Ocultar errores previos
+
+        const username = document.getElementById('username').value;
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        axios.post("{% url 'user_registration' %}", {
+            username: username,
+            email: email,
+            password: password
+        }, {
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(function(response) {
+            window.location.href = "{% url 'login' %}?registered=true";
+        })
+        .catch(function(error) {
+            let errorText = 'Error en el registro. Por favor, inténtalo de nuevo.';
+
+            if (error.response && error.response.data) {
+                const errors = error.response.data;
+                const messages = [];
+                for (const key in errors) {
+                    messages.push(errors[key].join(' '));
+                }
+                if (messages.length > 0) {
+                    errorText = messages.join(' ');
+                }
+            }
+
+            errorMessage.textContent = errorText;
+            errorMessage.classList.remove('d-none');
+        });
+    });
+</script>
+{% endblock %}

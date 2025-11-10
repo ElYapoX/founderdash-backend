@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Iniciar Sesión - FounderDash{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h3 class="card-title text-center mb-4">Iniciar Sesión</h3>
+                <form id="loginForm" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Nombre de Usuario</label>
+                        <input type="text" class="form-control" id="username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Contraseña</label>
+                        <input type="password" class="form-control" id="password" required>
+                    </div>
+
+                    <div id="error-message" class="alert alert-danger d-none" role="alert"></div>
+
+                    <!-- Muestra un mensaje de éxito si el usuario acaba de registrarse -->
+                    {% if request.GET.registered %}
+                    <div class="alert alert-success" role="alert">
+                        ¡Registro exitoso! Por favor, inicia sesión.
+                    </div>
+                    {% endif %}
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">Entrar</button>
+                    </div>
+                </form>
+                 <div class="text-center mt-3">
+                    <a href="{% url 'register' %}">¿No tienes cuenta? Regístrate</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Asumimos que Axios está disponible globalmente
+    document.getElementById('loginForm').addEventListener('submit', function(event) {
+        event.preventDefault();
+        const errorMessage = document.getElementById('error-message');
+        errorMessage.classList.add('d-none');
+
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        axios.post("{% url 'token_obtain_pair' %}", {
+            username: username,
+            password: password
+        }, {
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(function(response) {
+            // Login exitoso, guardar los tokens
+            const { access, refresh } = response.data;
+            localStorage.setItem('accessToken', access);
+            localStorage.setItem('refreshToken', refresh);
+
+            // Redirigir al dashboard
+            window.location.href = "{% url 'dashboard' %}";
+        })
+        .catch(function(error) {
+            // Manejar errores de login
+            let errorText = 'No se pudo iniciar sesión. Revisa tus credenciales.';
+            if (error.response && error.response.status === 401) {
+                errorText = 'Usuario o contraseña incorrectos.';
+            }
+
+            errorMessage.textContent = errorText;
+            errorMessage.classList.remove('d-none');
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Integraciones - FounderDash{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">Gestionar Integraciones</h2>
+
+    <div class="card">
+        <div class="card-header">
+            Conexiones de API
+        </div>
+        <div class="card-body" id="integration-container">
+            <!-- El contenido se renderizará aquí dinámicamente -->
+            <p>Cargando estado de la conexión...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) {
+        window.location.href = "{% url 'login' %}";
+        return;
+    }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+    const container = document.getElementById('integration-container');
+    let pollingInterval = null;
+
+    // --- FUNCIONES DE RENDERIZADO Y ACCIONES ---
+
+    function renderIntegrationState(integration) {
+        // Detener cualquier polling anterior antes de volver a renderizar
+        stopPolling();
+
+        // Si el objeto de integración está vacío o no tiene ID, mostramos el estado "No Conectado"
+        if (!integration || !integration.id) {
+            container.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">Stripe</h5>
+                        <p class="card-text text-muted">Sincroniza tus transacciones de ingresos automáticamente.</p>
+                    </div>
+                    <div>
+                        <a href="{% url 'stripe-connect' %}" class="btn btn-primary">Conectar con Stripe</a>
+                    </div>
+                </div>
+            `;
+        } else {
+            // Si tenemos datos, mostramos el estado "Conectado"
+            let syncStatusText = '';
+            // Comprobar si hay una sincronización en curso
+            if (integration.last_sync_status === 'SYNCING' || integration.last_sync_status === 'QUEUED') {
+                syncStatusText = `<span class="badge bg-info text-dark">Sincronizando...</span>`;
+                startPolling(); // Iniciar polling para obtener el resultado
+            } else {
+                const lastSync = integration.last_successful_sync
+                    ? `Última sincronización exitosa: ${new Date(integration.last_successful_sync).toLocaleString()}`
+                    : 'Nunca se ha sincronizado.';
+                syncStatusText = `<p class="card-text text-muted mb-0">${lastSync}</p>`;
+            }
+
+            container.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">Stripe <span class="badge bg-success">Conectado</span></h5>
+                        ${syncStatusText}
+                    </div>
+                    <div class="btn-group">
+                        <button id="syncStripeButton" class="btn btn-secondary">Sincronizar Datos</button>
+                        <button id="disconnectStripeButton" class="btn btn-outline-danger">Desconectar</button>
+                    </div>
+                </div>
+            `;
+
+            // Añadir listeners a los botones recién creados
+            document.getElementById('syncStripeButton').addEventListener('click', syncStripe);
+            document.getElementById('disconnectStripeButton').addEventListener('click', disconnectStripe);
+        }
+    }
+
+    function disconnectStripe() {
+        if (confirm('¿Estás seguro de que quieres desconectar tu cuenta de Stripe?')) {
+            // En una app real, aquí haríamos una petición DELETE a un endpoint
+            // para borrar la integración en el backend.
+            alert('Funcionalidad de desconexión pendiente de implementar en el backend.');
+        }
+    }
+
+    function syncStripe() {
+        const syncButton = document.getElementById('syncStripeButton');
+        if (syncButton) {
+            syncButton.disabled = true;
+            syncButton.innerHTML = `<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Sincronizando...`;
+        }
+
+        axios.post("{% url 'stripe-sync' %}")
+            .then(response => {
+                // La tarea ha comenzado, la UI se actualizará en la siguiente llamada de polling
+                loadStatus();
+            })
+            .catch(error => {
+                console.error('Error al iniciar la sincronización:', error);
+                alert('No se pudo iniciar la sincronización.');
+                // Restaurar el botón si la petición falla
+                if (syncButton) {
+                    syncButton.disabled = false;
+                    syncButton.innerHTML = 'Sincronizar Datos';
+                }
+            });
+    }
+
+    // --- FUNCIONES DE CONTROL DE ESTADO ---
+
+    function startPolling() {
+        if (!pollingInterval) {
+            pollingInterval = setInterval(loadStatus, 5000); // Consulta cada 5 segundos
+        }
+    }
+
+    function stopPolling() {
+        if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+        }
+    }
+
+    function checkInitialState() {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('success') === 'stripe_connected') {
+            container.innerHTML = '<div class="alert alert-success">¡Tu cuenta de Stripe se ha conectado exitosamente!</div>';
+            window.history.replaceState({}, document.title, window.location.pathname);
+            setTimeout(loadStatus, 2000);
+        } else if (urlParams.get('error')) {
+             container.innerHTML = '<div class="alert alert-danger">Ocurrió un error al conectar con Stripe.</div>';
+             window.history.replaceState({}, document.title, window.location.pathname);
+             setTimeout(loadStatus, 3000);
+        } else {
+            loadStatus();
+        }
+    }
+
+    function loadStatus() {
+        axios.get("{% url 'integration-status' %}")
+            .then(response => {
+                renderIntegrationState(response.data);
+            })
+            .catch(error => {
+                console.error('Error al cargar el estado de la integración:', error);
+                container.innerHTML = '<p class="text-danger">No se pudo cargar el estado de la conexión.</p>';
+            });
+    }
+
+    // --- Carga Inicial ---
+    checkInitialState();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,29 @@
+# Entorno Virtual
+.venv/
+venv/
+env/
+
+# Archivos de Bytecode de Python
+__pycache__/
+*.pyc
+
+# Base de Datos
+*.sqlite3
+db.sqlite3
+
+# Archivos de Celery Beat
+celerybeat-schedule*
+
+# Archivos de Medios y Subidas de Usuario
+/reports/
+
+# Archivos de configuración de IDE
+.idea/
+.vscode/
+
+# Archivos de sistema operativo
+.DS_Store
+Thumbs.db
+
+# Archivos de log
+*.log

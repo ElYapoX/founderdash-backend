@@ -1,0 +1,34 @@
+/* Estilos súper simples para la exportación a PDF */
+
+/* Forzar un fondo blanco y texto negro */
+body {
+    background-color: white !important;
+    color: black !important;
+}
+
+/* Un sistema de rejilla básico basado en float */
+.row::after {
+    content: "";
+    clear: both;
+    display: table;
+}
+
+/* Definir anchos para diferentes tamaños de columna.
+   Estos son ejemplos, puedes ajustarlos. */
+.col-md-2 { width: 16.66%; float: left; padding: 5px; }
+.col-md-3 { width: 25%; float: left; padding: 5px; }
+.col-md-4 { width: 33.33%; float: left; padding: 5px; }
+.col-md-6 { width: 50%; float: left; padding: 5px; }
+.col-md-8 { width: 66.66%; float: left; padding: 5px; }
+
+/* Asegurarse de que las tarjetas y otros elementos no tengan estilos extraños */
+.card {
+    border: 1px solid #ccc !important;
+    box-shadow: none !important;
+    margin-bottom: 1rem;
+}
+
+/* Ocultar elementos que definitivamente no queremos */
+.navbar, #exportPdfButton, #logoutButton, .card:has(#applyGlobalFilter), .card:has(#uploadForm), .text-end {
+    display: none !important;
+}

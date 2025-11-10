@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Mis Clientes - FounderDash{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">Mis Clientes</h2>
+    <p class="text-muted">Esta es una lista de todos los clientes únicos identificados a partir de tus reportes procesados.</p>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">ID de Cliente</th>
+                            <th scope="col">Fecha de Primera Transacción</th>
+                            <th scope="col" class="text-end">MRR Actual (Últimos 35 días)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customersTableBody">
+                        <!-- Las filas se insertarán aquí dinámicamente -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="loading-message" class="text-center">
+                <p>Cargando clientes...</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) { window.location.href = "{% url 'login' %}"; return; }
+    axios.defaults.headers.common['Authorization'] = `Bearer ${accessToken}`;
+
+    const customersTableBody = document.getElementById('customersTableBody');
+    const loadingMessage = document.getElementById('loading-message');
+
+    function fetchCustomers() {
+        axios.get("{% url 'customer-list' %}")
+            .then(response => {
+                const customers = response.data.results || response.data;
+                customersTableBody.innerHTML = '';
+
+                if (customers.length === 0) {
+                    loadingMessage.textContent = 'Aún no se han identificado clientes.';
+                } else {
+                    loadingMessage.classList.add('d-none');
+                    const formatter = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'USD' });
+
+                    customers.forEach(customer => {
+                        const mrr = parseFloat(customer.current_mrr);
+                        const mrrClass = mrr > 0 ? 'text-success' : 'text-muted';
+
+                        // Formatear la fecha, manejando el caso de que sea null
+                        const firstTxDate = customer.first_transaction_date
+                            ? new Date(customer.first_transaction_date + 'T00:00:00').toLocaleDateString()
+                            : 'N/A';
+
+                        const detailUrl = `{% url 'customer-detail-page' 0 %}`.replace('0', customer.id);
+                        const row = `
+                            <tr>
+                                <td class="fw-bold"><a href="${detailUrl}">${customer.external_id}</a></td>
+                                <td>${firstTxDate}</td>
+                                <td class="text-end ${mrrClass}">${formatter.format(mrr)}</td>
+                            </tr>
+                        `;
+                        customersTableBody.innerHTML += row;
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('Error al cargar los clientes:', error);
+                loadingMessage.textContent = 'Error al cargar la lista de clientes.';
+                loadingMessage.classList.add('text-danger');
+            });
+    }
+
+    // Carga inicial
+    fetchCustomers();
+});
+</script>
+{% endblock %}
